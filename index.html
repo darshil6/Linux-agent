@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Linux MCP Agent</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --panel: #161922;
+      --panel-2: #1d2230;
+      --border: #2a3142;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --danger: #ef4444;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+    }
+    aside {
+      width: 260px;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 14px;
+      gap: 12px;
+    }
+    .brand { font-weight: 700; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
+    .btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover { background: var(--accent-hover); }
+    .btn-danger { background: var(--danger); }
+    .btn-secondary { background: var(--panel-2); border: 1px solid var(--border); }
+    .sessions { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+    .session-item {
+      padding: 9px 10px;
+      border-radius: 8px;
+      background: transparent;
+      border: 1px solid transparent;
+      cursor: pointer;
+      text-align: left;
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .session-item:hover { background: var(--panel-2); }
+    .session-item.active { background: var(--panel-2); border-color: var(--accent); }
+    .session-info { min-width: 0; flex: 1; }
+    .session-title-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .session-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .session-del {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      padding: 3px 6px;
+      border-radius: 5px;
+      font-size: 13px;
+      flex: 0 0 auto;
+    }
+    .session-del:hover { color: var(--danger); background: rgba(239, 68, 68, 0.14); }
+    main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    header {
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+    }
+    .badge {
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+    .badge.online { color: var(--ok); border-color: rgba(34, 197, 94, 0.4); }
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .msg {
+      max-width: 820px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      line-height: 1.5;
+      font-size: 14px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .msg.user { align-self: flex-end; background: #1e3a5f; }
+    .msg.assistant { align-self: flex-start; background: var(--panel-2); border: 1px solid var(--border); }
+    .msg code { background: #0b0d12; padding: 2px 5px; border-radius: 4px; font-family: monospace; font-size: 12.5px; }
+    .msg pre { background: #0b0d12; padding: 10px; border-radius: 6px; overflow-x: auto; font-size: 12.5px; }
+    details.tool-log {
+      max-width: 820px;
+      align-self: flex-start;
+      background: #121621;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12.5px;
+    }
+    details.tool-log summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+    details.tool-log pre { margin: 8px 0 0; white-space: pre-wrap; word-break: break-word; color: #c9d1d9; }
+    .approval-card {
+      max-width: 820px;
+      align-self: flex-start;
+      background: #1f1a12;
+      border: 1px solid var(--warn);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 13px;
+    }
+    .approval-actions { display: flex; gap: 8px; margin-top: 10px; }
+    .composer-area {
+      position: relative;
+      border-top: 1px solid var(--border);
+      background: var(--panel);
+      padding: 10px 18px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .preset-chips {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: thin;
+    }
+    .chip {
+      flex: 0 0 auto;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .chip:hover {
+      border-color: var(--accent);
+      background: #232a3b;
+    }
+    .slash-menu {
+      position: absolute;
+      left: 18px;
+      right: 18px;
+      bottom: calc(100% - 4px);
+      max-height: 280px;
+      overflow-y: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      display: none;
+      flex-direction: column;
+      padding: 6px;
+      z-index: 40;
+    }
+    .slash-menu.open { display: flex; }
+    .slash-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-size: 13px;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      text-align: left;
+      width: 100%;
+    }
+    .slash-item:hover, .slash-item.active {
+      background: var(--panel-2);
+    }
+    .slash-cmd { font-family: monospace; font-weight: 700; color: #93c5fd; }
+    .slash-hint { font-family: monospace; color: var(--muted); font-size: 12px; margin-left: 6px; }
+    .slash-desc { color: var(--muted); font-size: 12px; text-align: right; }
+    form.composer {
+      display: flex;
+      gap: 10px;
+    }
+    textarea {
+      flex: 1;
+      resize: none;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 14px;
+      min-height: 44px;
+      max-height: 140px;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 380px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .modal input[type="password"] {
+      width: 100%;
+      margin: 12px 0;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+    }
+    body.compact aside { display: none; }
+    body.compact.sidebar-open aside {
+      display: flex;
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      z-index: 60;
+      box-shadow: 8px 0 28px rgba(0,0,0,0.6);
+    }
+    .sidebar-toggle {
+      display: none;
+      padding: 4px 9px;
+      font-size: 12px;
+      margin-right: 8px;
+    }
+    body.compact .sidebar-toggle { display: inline-block; }
+    .sidebar-close {
+      display: none;
+      padding: 3px 8px;
+      font-size: 13px;
+    }
+    body.compact .sidebar-close { display: inline-block; }
+    .sidebar-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 55;
+    }
+    body.compact.sidebar-open .sidebar-backdrop { display: block; }
+  </style>
+</head>
+<body>
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+  <aside>
+    <div class="brand">
+      <span>Linux MCP Agent</span>
+      <button class="btn btn-secondary sidebar-close" id="sidebarCloseBtn" type="button" title="Close chats">✕</button>
+    </div>
+    <button class="btn" id="newChatBtn">+ New Chat</button>
+    
+    <div class="sessions" id="sessionList"></div>
+  </aside>
+
+  <main>
+    <header>
+      <div style="display:flex;align-items:center;">
+        <button class="btn btn-secondary sidebar-toggle" id="sidebarToggleBtn" type="button">☰ Chats</button>
+        <span id="sessionTitle">Session: ...</span>
+      </div>
+      <span class="badge" id="wsBadge">Disconnected</span>
+    </header>
+    <div id="messages"></div>
+    <div class="composer-area">
+      <div class="slash-menu" id="slashMenu"></div>
+      <div class="preset-chips" id="presetChips"></div>
+      <form class="composer" id="composerForm">
+        <textarea id="promptInput" placeholder="Ask anything or type / for commands..." rows="1"></textarea>
+        <button class="btn" type="submit">Send</button>
+      </form>
+    </div>
+  </main>
+
+  <div class="modal-backdrop" id="sudoModal">
+    <div class="modal">
+      <h3 style="margin:0 0 6px;font-size:15px;">Sudo Password Required</h3>
+      <div id="sudoCmdPreview" style="font-size:12px;color:var(--muted);word-break:break-all;"></div>
+      <input type="password" id="sudoPasswordInput" placeholder="Enter sudo password" autocomplete="off" />
+      <div class="approval-actions" style="justify-content:flex-end;">
+        <button class="btn btn-secondary" type="button" id="sudoCancelBtn">Cancel</button>
+        <button class="btn" type="button" id="sudoSubmitBtn">Run with Sudo</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="deleteModal">
+    <div class="modal">
+      <h3 style="margin:0 0 6px;font-size:15px;">Delete Chat Session?</h3>
+      <div id="deleteSessionPreview" style="font-size:13px;color:var(--muted);word-break:break-word;margin-bottom:14px;"></div>
+      <div class="approval-actions" style="justify-content:flex-end;">
+        <button class="btn btn-secondary" type="button" id="deleteCancelBtn">Cancel</button>
+        <button class="btn btn-danger" type="button" id="deleteConfirmBtn">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentSessionId = null;
+    let ws = null;
+    let activeAssistantEl = null;
+    let activeAssistantText = "";
+    const toolCards = {};
+    let pendingSudoRequestId = null;
+    let pendingDeleteSessionId = null;
+
+    const deleteModalEl = document.getElementById("deleteModal");
+    const deleteSessionPreviewEl = document.getElementById("deleteSessionPreview");
+
+    document.getElementById("deleteCancelBtn").onclick = () => {
+      pendingDeleteSessionId = null;
+      deleteModalEl.classList.remove("open");
+    };
+    document.getElementById("deleteConfirmBtn").onclick = async () => {
+      const sid = pendingDeleteSessionId;
+      pendingDeleteSessionId = null;
+      deleteModalEl.classList.remove("open");
+      if (sid) await deleteSession(sid);
+    };
+
+    const messagesEl = document.getElementById("messages");
+    const sessionListEl = document.getElementById("sessionList");
+    const sessionTitleEl = document.getElementById("sessionTitle");
+    const wsBadgeEl = document.getElementById("wsBadge");
+    const promptInputEl = document.getElementById("promptInput");
+    const sudoModalEl = document.getElementById("sudoModal");
+    const sudoPasswordInputEl = document.getElementById("sudoPasswordInput");
+    const sudoCmdPreviewEl = document.getElementById("sudoCmdPreview");
+
+    function renderSimpleMarkdown(text) {
+      const esc = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      return esc
+        .replace(/```([\s\S]*?)```/g, "<pre><code>$1</code></pre>")
+        .replace(/`([^`]+)`/g, "<code>$1</code>")
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    }
+
+    function appendMessage(role, text) {
+      const div = document.createElement("div");
+      div.className = `msg ${role}`;
+      div.innerHTML = role === "assistant" ? renderSimpleMarkdown(text) : text;
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return div;
+    }
+
+    const useDirectBackend = location.port && location.port !== "8500" && (location.hostname === "127.0.0.1" || location.hostname === "localhost");
+    const API_BASE = useDirectBackend ? "http://127.0.0.1:8500/" : "";
+
+    async function apiFetchJson(path, options) {
+      const res = await fetch(`${API_BASE}${path}`, options);
+      const text = await res.text();
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} from ${res.url}: ${text.slice(0, 120)}`);
+      }
+      try {
+        return JSON.parse(text);
+      } catch (e) {
+        throw new Error(`Non-JSON from ${res.url}: ${text.slice(0, 120)}`);
+      }
+    }
+
+    async function deleteSession(sessionId) {
+      await apiFetchJson(`api/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
+      if (currentSessionId === sessionId) {
+        const data = await apiFetchJson("api/sessions");
+        if (data.sessions.length > 0) {
+          await selectSession(data.sessions[0].session_id);
+        } else {
+          await createNewSession();
+        }
+      } else {
+        await refreshSessions();
+      }
+    }
+
+    async function refreshSessions() {
+      const data = await apiFetchJson("api/sessions");
+      sessionListEl.innerHTML = "";
+      for (const s of data.sessions) {
+        const row = document.createElement("div");
+        row.className = `session-item ${s.session_id === currentSessionId ? "active" : ""}`;
+        const info = document.createElement("div");
+        info.className = "session-info";
+        const titleEl = document.createElement("div");
+        titleEl.className = "session-title-text";
+        titleEl.textContent = s.title || s.session_id;
+        const metaEl = document.createElement("div");
+        metaEl.className = "session-meta";
+        metaEl.textContent = `${s.message_count} msgs · ${s.updated_at}`;
+        info.append(titleEl, metaEl);
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "session-del";
+        delBtn.title = "Delete session";
+        delBtn.textContent = "✕";
+        delBtn.onclick = (e) => {
+          e.stopPropagation();
+          pendingDeleteSessionId = s.session_id;
+          deleteSessionPreviewEl.textContent = `Delete "${s.title || s.session_id}"? This cannot be undone.`;
+          deleteModalEl.classList.add("open");
+        };
+
+        row.append(info, delBtn);
+        row.onclick = () => selectSession(s.session_id);
+        sessionListEl.appendChild(row);
+      }
+    }
+
+    async function selectSession(sessionId) {
+      document.body.classList.remove("sidebar-open");
+      currentSessionId = sessionId;
+      sessionTitleEl.textContent = "Loading...";
+      messagesEl.innerHTML = "";
+      activeAssistantEl = null;
+      activeAssistantText = "";
+
+      const data = await apiFetchJson(`api/sessions/${encodeURIComponent(sessionId)}`);
+      sessionTitleEl.textContent = data.title || sessionId;
+      for (const m of data.messages) {
+        appendMessage(m.role, m.text);
+      }
+      connectWebSocket(sessionId);
+      refreshSessions();
+    }
+
+    function connectWebSocket(sessionId) {
+      if (ws) {
+        ws.onopen = null;
+        ws.onerror = null;
+        ws.onclose = null;
+        ws.onmessage = null;
+        ws.close();
+      }
+      const wsUrl = useDirectBackend
+        ? new URL(`ws://127.0.0.1:8500/ws/${encodeURIComponent(sessionId)}`)
+        : new URL(`ws/${encodeURIComponent(sessionId)}`, location.href);
+      if (!useDirectBackend) {
+        wsUrl.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+      }
+      const sock = new WebSocket(wsUrl.toString());
+      ws = sock;
+      sock.onopen = () => {
+        if (ws !== sock) return;
+        wsBadgeEl.textContent = "Connected";
+        wsBadgeEl.classList.add("online");
+      };
+      sock.onerror = () => {
+        if (ws !== sock) return;
+        wsBadgeEl.textContent = "Connection error";
+        wsBadgeEl.classList.remove("online");
+      };
+      sock.onclose = () => {
+        if (ws !== sock) return;
+        wsBadgeEl.textContent = "Disconnected";
+        wsBadgeEl.classList.remove("online");
+      };
+      sock.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "token") {
+          if (!activeAssistantEl) {
+            activeAssistantEl = appendMessage("assistant", "");
+            activeAssistantText = "";
+          }
+          activeAssistantText += msg.text;
+          activeAssistantEl.innerHTML = renderSimpleMarkdown(activeAssistantText);
+          messagesEl.scrollTop = messagesEl.scrollHeight;
+        } else if (msg.type === "tool_call") {
+          const det = document.createElement("details");
+          det.className = "tool-log";
+          det.innerHTML = `<summary>Tool call: ${msg.name}</summary><pre>Args: ${JSON.stringify(msg.args, null, 2)}</pre>`;
+          messagesEl.appendChild(det);
+          toolCards[msg.id] = det;
+          messagesEl.scrollTop = messagesEl.scrollHeight;
+        } else if (msg.type === "tool_result") {
+          const det = toolCards[msg.id] || document.createElement("details");
+          if (!det.parentNode) {
+            det.className = "tool-log";
+            det.innerHTML = `<summary>Tool result: ${msg.name}</summary>`;
+            messagesEl.appendChild(det);
+          }
+          const pre = document.createElement("pre");
+          pre.textContent = `Output:\n${msg.output}`;
+          det.appendChild(pre);
+          messagesEl.scrollTop = messagesEl.scrollHeight;
+        } else if (msg.type === "approval_request") {
+          const card = document.createElement("div");
+          card.className = "approval-card";
+          card.innerHTML = `<strong>Approval required (${msg.tool}):</strong><pre style="margin:6px 0 0;">${msg.command}</pre>`;
+          const actions = document.createElement("div");
+          actions.className = "approval-actions";
+          const approveBtn = document.createElement("button");
+          approveBtn.className = "btn";
+          approveBtn.textContent = msg.needs_password ? "Approve & Enter Sudo Password" : "Approve";
+          const rejectBtn = document.createElement("button");
+          rejectBtn.className = "btn btn-danger";
+          rejectBtn.textContent = "Reject";
+          approveBtn.onclick = () => {
+            if (msg.needs_password) {
+              pendingSudoRequestId = msg.request_id;
+              sudoCmdPreviewEl.textContent = msg.command;
+              sudoPasswordInputEl.value = "";
+              sudoModalEl.classList.add("open");
+              sudoPasswordInputEl.focus();
+            } else {
+              ws.send(JSON.stringify({ type: "approval_response", request_id: msg.request_id, approved: true }));
+            }
+            card.remove();
+          };
+          rejectBtn.onclick = () => {
+            ws.send(JSON.stringify({ type: "approval_response", request_id: msg.request_id, approved: false }));
+            card.remove();
+          };
+          actions.append(approveBtn, rejectBtn);
+          card.appendChild(actions);
+          messagesEl.appendChild(card);
+          messagesEl.scrollTop = messagesEl.scrollHeight;
+        } else if (msg.type === "elicitation_request") {
+          const card = document.createElement("div");
+          card.className = "approval-card";
+          card.innerHTML = `<strong>Confirmation (${msg.server}:${msg.tool}):</strong><div style="margin-top:4px;">${msg.message}</div>`;
+          const actions = document.createElement("div");
+          actions.className = "approval-actions";
+          const yesBtn = document.createElement("button");
+          yesBtn.className = "btn";
+          yesBtn.textContent = "Approve";
+          const noBtn = document.createElement("button");
+          noBtn.className = "btn btn-danger";
+          noBtn.textContent = "Decline";
+          yesBtn.onclick = () => {
+            ws.send(JSON.stringify({ type: "elicitation_response", request_id: msg.request_id, approved: true }));
+            card.remove();
+          };
+          noBtn.onclick = () => {
+            ws.send(JSON.stringify({ type: "elicitation_response", request_id: msg.request_id, approved: false }));
+            card.remove();
+          };
+          actions.append(yesBtn, noBtn);
+          card.appendChild(actions);
+          messagesEl.appendChild(card);
+        } else if (msg.type === "done") {
+          if (!activeAssistantEl && msg.text) {
+            appendMessage("assistant", msg.text);
+          }
+          activeAssistantEl = null;
+          activeAssistantText = "";
+          refreshSessions();
+        } else if (msg.type === "error") {
+          appendMessage("assistant", `Error: ${msg.message}`);
+          activeAssistantEl = null;
+          activeAssistantText = "";
+        }
+      };
+    }
+
+    document.getElementById("sudoSubmitBtn").onclick = () => {
+      if (!pendingSudoRequestId || !ws) return;
+      const pw = sudoPasswordInputEl.value;
+      sudoPasswordInputEl.value = "";
+      sudoModalEl.classList.remove("open");
+      ws.send(JSON.stringify({
+        type: "approval_response",
+        request_id: pendingSudoRequestId,
+        approved: true,
+        password: pw,
+      }));
+      pendingSudoRequestId = null;
+    };
+
+    document.getElementById("sudoCancelBtn").onclick = () => {
+      if (pendingSudoRequestId && ws) {
+        ws.send(JSON.stringify({ type: "approval_response", request_id: pendingSudoRequestId, approved: false }));
+      }
+      sudoPasswordInputEl.value = "";
+      sudoModalEl.classList.remove("open");
+      pendingSudoRequestId = null;
+    };
+
+    const PRESET_CHIPS = [
+      { label: "📊 System Health", prompt: "Run a full system health check: CPU, RAM, disk usage, and any failed systemd services." },
+      { label: "🔌 Listening Ports", prompt: "List all active listening ports on my system." },
+      { label: "🧹 Cache Preview", prompt: "Check how much disk space can be freed using clean_safe_caches (dry run)." },
+      { label: "📅 Cron Jobs", prompt: "List all my scheduled cron jobs." },
+      { label: "📦 Large Files", prompt: "Find files larger than 100 MB in /home/dev." },
+    ];
+
+    const SLASH_COMMANDS = [
+      {
+        cmd: "/health",
+        hint: "",
+        desc: "Full CPU, RAM, disk, and service health check",
+        hasArgs: false,
+        expand: () => "Run a full system health check: CPU, RAM, disk usage, and any failed systemd services.",
+      },
+      {
+        cmd: "/ports",
+        hint: "",
+        desc: "List all active listening TCP/UDP ports",
+        hasArgs: false,
+        expand: () => "List all active listening TCP/UDP ports using list_listening_ports.",
+      },
+      {
+        cmd: "/port",
+        hint: "<number>",
+        desc: "Diagnose what process is using a specific port (e.g., /port 8080)",
+        hasArgs: true,
+        expand: (arg) => `Diagnose what process is using port ${arg || "8000"} using diagnose_port.`,
+      },
+      {
+        cmd: "/logs",
+        hint: "<service>",
+        desc: "Fetch the last 30 journalctl log lines for a systemd service",
+        hasArgs: true,
+        expand: (arg) => `Fetch the last 30 journalctl log lines for service '${arg}' using get_service_logs.`,
+      },
+      {
+        cmd: "/service",
+        hint: "<name> <action>",
+        desc: "Check status or start/stop/restart a systemd service",
+        hasArgs: true,
+        expand: (arg) => {
+          const parts = arg.trim().split(/\s+/);
+          if (parts.length >= 2) {
+            return `Run manage_service on '${parts[0]}' with action '${parts[1]}'.`;
+          }
+          return `Check the status of systemd service '${parts[0] || ""}' using get_service_status.`;
+        },
+      },
+      {
+        cmd: "/cron",
+        hint: "",
+        desc: "List all scheduled user cron jobs",
+        hasArgs: false,
+        expand: () => "List all my scheduled user cron jobs using list_scheduled_jobs.",
+      },
+      {
+        cmd: "/clean",
+        hint: "",
+        desc: "Preview safe cache cleanup (clean_safe_caches)",
+        hasArgs: false,
+        expand: () => "Check how much disk space can be freed using clean_safe_caches(dry_run=True).",
+      },
+      {
+        cmd: "/large",
+        hint: "[path]",
+        desc: "Find large files over 100 MB (defaults to /home/dev)",
+        hasArgs: true,
+        expand: (arg) => `Find files larger than 100 MB in ${arg.trim() || "/home/dev"} using find_large_files.`,
+      },
+      {
+        cmd: "/git",
+        hint: "[repo_name]",
+        desc: "Check Git status for all repos or a specific repository",
+        hasArgs: true,
+        expand: (arg) =>
+          arg.trim()
+            ? `Check git_repo_status for repository '${arg.trim()}'.`
+            : "Check git_repo_status for all discovered repositories.",
+      },
+      {
+        cmd: "/clear",
+        hint: "",
+        desc: "Start a brand-new chat session immediately",
+        hasArgs: false,
+        expand: null,
+      },
+    ];
+
+    const presetChipsEl = document.getElementById("presetChips");
+    const slashMenuEl = document.getElementById("slashMenu");
+    let slashMatches = [];
+    let slashActiveIdx = 0;
+
+    for (const chip of PRESET_CHIPS) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "chip";
+      btn.textContent = chip.label;
+      btn.onclick = () => sendUserPrompt(chip.prompt);
+      presetChipsEl.appendChild(btn);
+    }
+
+    function sendUserPrompt(text) {
+      const clean = text.trim();
+      if (!clean || !ws || ws.readyState !== WebSocket.OPEN) return;
+      appendMessage("user", clean);
+      promptInputEl.value = "";
+      closeSlashMenu();
+      ws.send(JSON.stringify({ type: "user_message", content: clean }));
+    }
+
+    function closeSlashMenu() {
+      slashMenuEl.classList.remove("open");
+      slashMatches = [];
+      slashActiveIdx = 0;
+    }
+
+    function applySlashSelection(item) {
+      promptInputEl.value = item.hasArgs ? `${item.cmd} ` : item.cmd;
+      closeSlashMenu();
+      promptInputEl.focus();
+    }
+
+    function updateSlashMenu() {
+      const val = promptInputEl.value;
+      if (!val.startsWith("/") || /\s/.test(val)) {
+        closeSlashMenu();
+        return;
+      }
+      const query = val.toLowerCase();
+      slashMatches = SLASH_COMMANDS.filter((c) => c.cmd.startsWith(query));
+      if (slashMatches.length === 0) {
+        closeSlashMenu();
+        return;
+      }
+      slashActiveIdx = Math.min(slashActiveIdx, slashMatches.length - 1);
+      slashMenuEl.innerHTML = "";
+      slashMatches.forEach((item, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `slash-item ${idx === slashActiveIdx ? "active" : ""}`;
+        btn.innerHTML = `<div><span class="slash-cmd">${item.cmd}</span><span class="slash-hint">${item.hint}</span></div><div class="slash-desc">${item.desc}</div>`;
+        btn.onmousedown = (e) => {
+          e.preventDefault();
+          applySlashSelection(item);
+        };
+        slashMenuEl.appendChild(btn);
+      });
+      slashMenuEl.classList.add("open");
+    }
+
+    async function createNewSession() {
+      const data = await apiFetchJson("api/sessions", { method: "POST" });
+      await selectSession(data.session_id);
+    }
+
+    document.getElementById("newChatBtn").onclick = createNewSession;
+
+    document.getElementById("composerForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const raw = promptInputEl.value.trim();
+      if (!raw) return;
+
+      if (raw.startsWith("/")) {
+        const spaceIdx = raw.search(/\s/);
+        const cmdName = (spaceIdx === -1 ? raw : raw.slice(0, spaceIdx)).toLowerCase();
+        const arg = spaceIdx === -1 ? "" : raw.slice(spaceIdx + 1).trim();
+        const matched = SLASH_COMMANDS.find((c) => c.cmd === cmdName);
+        if (matched) {
+          if (matched.cmd === "/clear") {
+            promptInputEl.value = "";
+            closeSlashMenu();
+            await createNewSession();
+            return;
+          }
+          sendUserPrompt(matched.expand(arg));
+          return;
+        }
+      }
+
+      sendUserPrompt(raw);
+    };
+
+    promptInputEl.addEventListener("input", () => {
+      slashActiveIdx = 0;
+      updateSlashMenu();
+    });
+
+    promptInputEl.addEventListener("keydown", (e) => {
+      if (slashMenuEl.classList.contains("open") && slashMatches.length > 0) {
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          slashActiveIdx = (slashActiveIdx + 1) % slashMatches.length;
+          updateSlashMenu();
+          return;
+        }
+        if (e.key === "ArrowUp") {
+          e.preventDefault();
+          slashActiveIdx = (slashActiveIdx - 1 + slashMatches.length) % slashMatches.length;
+          updateSlashMenu();
+          return;
+        }
+        if (e.key === "Tab") {
+          e.preventDefault();
+          applySlashSelection(slashMatches[slashActiveIdx]);
+          return;
+        }
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          const chosen = slashMatches[slashActiveIdx];
+          if (chosen.hasArgs) {
+            applySlashSelection(chosen);
+          } else {
+            promptInputEl.value = chosen.cmd;
+            closeSlashMenu();
+            document.getElementById("composerForm").requestSubmit();
+          }
+          return;
+        }
+        if (e.key === "Escape") {
+          e.preventDefault();
+          closeSlashMenu();
+          return;
+        }
+      }
+
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        document.getElementById("composerForm").requestSubmit();
+      }
+    });
+
+    (async function init() {
+      if (new URLSearchParams(location.search).get("compact") === "1") {
+        document.body.classList.add("compact");
+      }
+      document.getElementById("sidebarToggleBtn").onclick = () => {
+        document.body.classList.toggle("sidebar-open");
+      };
+      document.getElementById("sidebarCloseBtn").onclick = () => {
+        document.body.classList.remove("sidebar-open");
+      };
+      document.getElementById("sidebarBackdrop").onclick = () => {
+        document.body.classList.remove("sidebar-open");
+      };
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          document.body.classList.remove("sidebar-open");
+        }
+      });
+      promptInputEl.focus();
+
+      if (location.protocol === "file:") {
+        appendMessage("assistant", "Open http://127.0.0.1:8500 in your browser instead of opening index.html directly.");
+        return;
+      }
+      try {
+        const data = await apiFetchJson("api/sessions");
+        if (data.sessions.length > 0) {
+          await selectSession(data.sessions[0].session_id);
+        } else {
+          const created = await apiFetchJson("api/sessions", { method: "POST" });
+          await selectSession(created.session_id);
+        }
+      } catch (err) {
+        appendMessage("assistant", `Failed to connect to web_server.py: ${err}`);
+      }
+    })();
+  </script>
+</body>
+</html>

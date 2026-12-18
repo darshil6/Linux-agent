@@ -1,0 +1,15 @@
+[Unit]
+Description=Linux MCP Agent Web Interface (auto-starts mcp_server.py + web_server.py)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/dev/Desktop/MCP
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/dev/Desktop/MCP/venv/bin/python /home/dev/Desktop/MCP/web_server.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
